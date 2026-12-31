@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Battery test</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #f0f0f0; color: #111; font-family: "Segoe UI", system-ui, sans-serif; }
+    main { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    fieldset { margin: 0; border: 1px solid #c8c8c8; border-radius: 4px; padding: 10px; display: flex; flex-wrap: wrap; gap: 14px; }
+    .item { display: flex; align-items: center; gap: 10px; min-width: 140px; }
+    .item i { font-style: normal; font-size: 28px; }
+    .item small { display: block; color: #555; }
+    .two { grid-column: span 2; } .three { grid-column: span 3; } .all { grid-column: span 6; }
+    #message { min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <div id="message">Reading the battery...</div>
+  <main id="panels"></main>
+  <script>
+    const panels = document.getElementById('panels');
+    const message = document.getElementById('message');
+    const item = (icon, label, value) =>
+      `<div class="item"><i>${icon}</i><div><small>${label}</small><b data-v></b></div></div>`;
+
+    window.battery.onError(text => { message.textContent = text; });
+    window.battery.onData(d => {
+      if (!d.present) { message.textContent = 'No battery detected.'; panels.innerHTML = ''; return; }
+      message.textContent = '';
+      const na = (value, unit = '') => value ? value + unit : 'N/A';
+      const watts = d.charge || d.discharge || 0;
+      const wear = d.design && d.full ? Math.max(0, Math.round((1 - d.full / d.design) * 100)) : null;
+      const time = !d.online && d.minutes > 0 && d.minutes < 10000
+        ? `${Math.floor(d.minutes / 60)} h ${d.minutes % 60} min` : 'N/A';
+      const groups = [
+        ['Status', 'all', [
+          ['🔋', 'Charge', d.percent == null ? 'N/A' : d.percent + '%'],
+          ['⏲️', 'Voltage', d.voltage ? (d.voltage / 1000).toFixed(2) + ' V' : 'N/A'],
+          ['🔌', 'Power', d.online == null ? 'N/A' : d.online ? 'Power on line' : 'On battery'],
+          ['⚡', d.discharge ? 'Discharge rate' : 'Charge rate', watts + ' mW'],
+          ['⏳', 'Time left', time]]],
+        ['Manufacturer', 'two', [
+          ['🛠️', 'Name', na(d.maker)], ['📅', 'Date', na(d.date)], ['🏷️', 'Serial', na(d.serial)]]],
+        ['Chemistry', 'two', [['🧪', 'Type', na(d.chemistry)]]],
+        ['Health / Wear', 'two', [
+          ['🩺', 'Wear', wear == null ? 'N/A' : wear + '%'],
+          ['💚', 'Health', wear == null ? 'N/A' : (100 - wear) + '%']]],
+        ['Capacity', 'all', [
+          ['📐', 'Design capacity', na(d.design, ' mWh')], ['🔋', 'Full charge capacity', na(d.full, ' mWh')]]],
+        ['Temperature', 'three', [['🌡️', 'Battery', d.temperature ? (d.temperature / 10 - 273.15).toFixed(1) + ' °C' : 'N/A']]],
+        ['Charge cycles', 'three', [['🔄', 'Count', na(d.cycles)]]]
+      ];
+      panels.innerHTML = groups.map(([title, size, items]) =>
+        `<fieldset class="${size}"><legend>${title}</legend>${items.map(i => item(...i)).join('')}</fieldset>`).join('');
+      // values go in as text, so battery strings are never read as HTML
+      const values = groups.flatMap(g => g[2].map(i => i[2]));
+      panels.querySelectorAll('[data-v]').forEach((el, i) => { el.textContent = values[i]; });
+    });
+  </script>
+</body>
+</html>

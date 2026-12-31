@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keyboard tester</title>
+<style>
+  :root{
+    --bg:#171c22; --panel:#20262d; --line:#38414c;
+    --cap:#d9dee4; --cap-edge:#a9b1bb; --legend:#1f262e;
+    --tested:#f7cfa6; --tested-edge:#c98d56; --down:#ff8a1f; --down-edge:#b85c00;
+    --text:#e6eaee; --muted:#8d99a6; --u:54px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Bahnschrift,"Segoe UI",system-ui,sans-serif;
+       padding:24px;display:flex;flex-direction:column;gap:18px;min-height:100vh;user-select:none}
+  header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  h1{font-size:22px;font-weight:600;margin:0}
+  header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:12px;align-items:center}
+  .btn{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font:inherit;font-size:14px;cursor:pointer}
+  .btn:hover{border-color:var(--muted)}
+  .switch{display:flex;align-items:center;gap:10px;background:var(--panel);color:var(--text);border:1px solid var(--line);
+          border-radius:999px;padding:5px 16px 5px 5px;font:inherit;font-size:14px;cursor:pointer}
+  .switch .track{width:40px;height:22px;border-radius:999px;background:#3b4551;position:relative;transition:background .15s}
+  .switch .track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+  .switch[aria-checked="true"] .track{background:var(--down-edge)}
+  .switch[aria-checked="true"] .track::after{transform:translateX(18px)}
+  :focus-visible{outline:2px solid var(--down);outline-offset:2px}
+
+  .readout{display:flex;gap:36px;padding:0 4px}
+  .field small{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
+  .field b{font-size:20px;font-weight:600;min-width:90px;display:inline-block}
+
+  footer{margin-top:auto;color:var(--muted);font-size:13px;padding:4px}
+
+  .board{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;justify-content:center;overflow:hidden}
+  #stage{position:relative}
+  .key{position:absolute;left:calc(var(--x)*var(--u));top:calc(var(--y)*var(--u));
+       width:calc(var(--w)*var(--u));height:calc(var(--h)*var(--u));padding:2px}
+  .cap{width:100%;height:100%;border-radius:7px;background:var(--cap);color:var(--legend);
+       box-shadow:0 4px 0 var(--cap-edge);display:flex;align-items:center;justify-content:center;
+       font-size:calc(var(--u)*.32);font-weight:600;transition:background .06s}
+  .cap.long{font-size:calc(var(--u)*.21)}
+  .key.tested .cap{background:var(--tested);box-shadow:0 4px 0 var(--tested-edge)}
+  .key.down .cap{background:var(--down);box-shadow:0 1px 0 var(--down-edge);transform:translateY(3px);color:#2a1300}
+  #stage.no-num .g-num{display:none}
+
+  #mousePad{width:240px;height:110px;position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  #dot{position:absolute;left:113px;top:48px;width:14px;height:14px;border-radius:50%;background:#2ecc71}
+  #mouseInfo{position:absolute;left:8px;top:6px;font-size:12px;color:var(--muted)}
+  #mouseButtons{display:flex;gap:8px;margin-top:8px}
+  #mouseButtons span{flex:1;text-align:center;padding:6px 0;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+  #mouseButtons span.tested{border-color:#2ecc71;color:#2ecc71}
+  #mouseButtons span.down{background:#2ecc71;color:#06210f}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Keyboard tester</h1>
+    <p>Press any key. It lights up while held and stays tinted once tested.</p>
+  </div>
+  <div>
+    <div id="mousePad" title="Mouse tester"><span id="mouseInfo">Mouse</span><div id="dot"></div></div>
+    <div id="mouseButtons"><span data-b="0">Left button</span><span data-b="2">Right button</span></div>
+  </div>
+  <div class="controls">
+    <button id="resetKeys" class="btn">Reset colors</button>
+    <button id="numSwitch" class="switch" role="switch" aria-checked="true">
+      <span class="track"></span><span id="numLabel">Number pad: on</span>
+    </button>
+  </div>
+</header>
+
+<section class="readout">
+  <div class="field"><small>Last key</small><b id="rKey">-</b></div>
+  <div class="field"><small>Hold time</small><b id="rHold">-</b></div>
+  <div class="field"><small>Since previous press</small><b id="rGap">-</b></div>
+</section>
+
+<main class="board"><div id="stage"></div></main>
+
+<footer>Created by : Youcef Khelfi</footer>
+
+
+<script>
+const keys = [];
+function k(code, label, x, y, w = 1, h = 1, group = 'main') { keys.push({ code, label, x, y, w, h, group }); }
+function row(y, x0, items) { let x = x0; items.forEach(([c, l, w = 1]) => { k(c, l, x, y, w); x += w; }); }
+const L = s => [...s].map(ch => ['Key' + ch, ch]);
+
+k('Escape', 'Esc', 0, 0);
+['F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12']
+  .forEach((f, i) => k(f, f, [2,3,4,5,6.5,7.5,8.5,9.5,11,12,13,14][i], 0));
+row(1.5, 0, [['Backquote','`'], ...'1234567890'.split('').map(d => ['Digit' + d, d]), ['Minus','-'], ['Equal','='], ['Backspace','Backspace',2]]);
+row(2.5, 0, [['Tab','Tab',1.5], ...L('QWERTYUIOP'), ['BracketLeft','['], ['BracketRight',']'], ['Backslash','\\',1.5]]);
+row(3.5, 0, [['CapsLock','Caps Lock',1.75], ...L('ASDFGHJKL'), ['Semicolon',';'], ['Quote',"'"], ['Enter','Enter',2.25]]);
+row(4.5, 0, [['ShiftLeft','Shift',2.25], ...L('ZXCVBNM'), ['Comma',','], ['Period','.'], ['Slash','/'], ['ShiftRight','Shift',2.75]]);
+row(5.5, 0, [['ControlLeft','Ctrl',1.25], ['MetaLeft','Win',1.25], ['AltLeft','Alt',1.25], ['Space','',6.25],
+             ['AltRight','Alt',1.25], ['MetaRight','Win',1.25], ['ContextMenu','Menu',1.25], ['ControlRight','Ctrl',1.25]]);
+
+[['PrintScreen','PrtSc',15.25,0],['ScrollLock','ScrLk',16.25,0],['Pause','Pause',17.25,0],
+ ['Insert','Ins',15.25,1.5],['Home','Home',16.25,1.5],['PageUp','PgUp',17.25,1.5],
+ ['Delete','Del',15.25,2.5],['End','End',16.25,2.5],['PageDown','PgDn',17.25,2.5],
+ ['ArrowUp','▲',16.25,4.5],['ArrowLeft','◀',15.25,5.5],['ArrowDown','▼',16.25,5.5],['ArrowRight','▶',17.25,5.5]]
+  .forEach(([c, l, x, y]) => k(c, l, x, y, 1, 1, 'nav'));
+
+[['NumLock','Num',0,0],['NumpadDivide','/',1,0],['NumpadMultiply','*',2,0],['NumpadSubtract','-',3,0],
+ ['Numpad7','7',0,1],['Numpad8','8',1,1],['Numpad9','9',2,1],
+ ['Numpad4','4',0,2],['Numpad5','5',1,2],['Numpad6','6',2,2],
+ ['Numpad1','1',0,3],['Numpad2','2',1,3],['Numpad3','3',2,3],
+ ['NumpadDecimal','.',2,4]]
+  .forEach(([c, l, x, y]) => k(c, l, 18.5 + x, 1.5 + y, 1, 1, 'num'));
+k('NumpadAdd', '+', 21.5, 2.5, 1, 2, 'num');
+k('NumpadEnter', 'Enter', 21.5, 4.5, 1, 2, 'num');
+k('Numpad0', '0', 18.5, 5.5, 2, 1, 'num');
+
+const stage = document.getElementById('stage');
+const keyEls = {};
+keys.forEach(kk => {
+  const d = document.createElement('div');
+  d.className = 'key g-' + kk.group;
+  d.style.cssText = `--x:${kk.x};--y:${kk.y};--w:${kk.w};--h:${kk.h}`;
+  const c = document.createElement('div');
+  c.className = 'cap' + (kk.label.length > 2 ? ' long' : '');
+  c.textContent = kk.label;
+  d.appendChild(c);
+  stage.appendChild(d);
+  keyEls[kk.code] = d;
+});
+
+let numOn = true;
+function layout() {
+  const cols = numOn ? 22.5 : 18.25;
+  const u = Math.max(28, Math.min(64, Math.floor((window.innerWidth - 48 - 38) / cols)));
+  document.documentElement.style.setProperty('--u', u + 'px');
+  stage.style.width = cols * u + 'px';
+  stage.style.height = 6.5 * u + 'px';
+}
+function applyNumpad() {
+  stage.classList.toggle('no-num', !numOn);
+  document.getElementById('numSwitch').setAttribute('aria-checked', String(numOn));
+  document.getElementById('numLabel').textContent = 'Number pad: ' + (numOn ? 'on' : 'off');
+  layout();
+}
+document.getElementById('numSwitch').addEventListener('click', e => { numOn = !numOn; applyNumpad(); e.currentTarget.blur(); });
+
+const $ = id => document.getElementById(id);
+const downAt = {};
+let lastPress = null, liveCode = null, ticking = false;
+function tick() {
+  if (liveCode && downAt[liveCode] != null) {
+    $('rHold').textContent = Math.round(performance.now() - downAt[liveCode]) + ' ms';
+    requestAnimationFrame(tick);
+  } else ticking = false;
+}
+const EXTRA = [
+  [0xAD,'Mute'],[0xAE,'Volume down'],[0xAF,'Volume up'],[0xB1,'Previous track'],[0xB3,'Play / Pause'],[0xB0,'Next track'],[0xB2,'Media stop'],
+  [0xA6,'Browser back'],[0xA7,'Browser forward'],[0xA8,'Browser refresh'],[0xA9,'Browser stop'],[0xAA,'Browser search'],[0xAB,'Favorites'],[0xAC,'Browser home'],
+  [0xB4,'Mail'],[0xB5,'Media player'],[0xB6,'App 1'],[0xB7,'App 2 / Calculator'],[0x5F,'Sleep']
+];
+const stats = {};
+function showStat(code, el) {
+  const st = stats[code];
+  if (!st || !el) return;
+  el.title = st.n + (st.n === 1 ? ' press' : ' presses') + (st.last != null ? ', last hold ' + st.last + ' ms' : '');
+}
+
+function onKey(e, isDown) {
+  e.preventDefault();
+  const code = e.code || ('VK_' + Number(e.keyCode).toString(16).toUpperCase());
+  const el = keyEls[code]; // media and other keys not on the layout only update the readout
+  const st = stats[code] || (stats[code] = { n: 0, last: null });
+  if (isDown) {
+    if (e.repeat) return;
+    const now = performance.now();
+    downAt[code] = now;
+    st.n++;
+    $('rKey').textContent = e.key === ' ' ? 'Space' : (e.key && e.key !== 'Unidentified' ? e.key : code);
+    $('rGap').textContent = lastPress == null ? '-' : Math.round(now - lastPress) + ' ms';
+    lastPress = now; liveCode = code;
+    if (!ticking) { ticking = true; tick(); }
+  } else if (downAt[code] != null) {
+    st.last = Math.round(performance.now() - downAt[code]);
+    $('rHold').textContent = st.last + ' ms';
+    delete downAt[code];
+    if (liveCode === code) liveCode = null;
+  }
+  if (el) {
+    el.classList.add('tested');
+    el.classList.toggle('down', isDown);
+    showStat(code, el);
+  }
+}
+window.addEventListener('keydown', e => onKey(e, true));
+window.addEventListener('keyup', e => onKey(e, false));
+window.addEventListener('blur', () => { Object.values(keyEls).forEach(el => el.classList.remove('down')); for (const c in downAt) delete downAt[c]; liveCode = null; });
+document.getElementById('resetKeys').addEventListener('click', e => {
+  Object.values(keyEls).forEach(el => { el.classList.remove('tested', 'down'); el.removeAttribute('title'); });
+  for (const c in stats) delete stats[c];
+  e.currentTarget.blur();
+});
+// Windows, media, browser and launch keys: the desktop app swallows them before Windows
+// acts on them and forwards them here
+if (window.sysKey) {
+  window.sysKey.onKey((down, vk) => {
+    const code = vk === 0x5B ? 'MetaLeft' : vk === 0x5C ? 'MetaRight' : 'VK_' + vk.toString(16).toUpperCase();
+    const label = (EXTRA.find(x => x[0] === vk) || [0, vk === 0x5B || vk === 0x5C ? 'Windows' : code])[1];
+    onKey({ code, key: label, repeat: down && downAt[code] != null, preventDefault() {} }, down);
+  });
+}
+// mouse tester: the green dot follows the pointer and the two buttons light up
+const dot = $('dot');
+const buttons = $('mouseButtons');
+const part = b => buttons.querySelector(`[data-b="${b}"]`);
+const releaseMouse = () => buttons.querySelectorAll('.down').forEach(p => p.classList.remove('down'));
+window.addEventListener('mousemove', e => {
+  dot.style.left = e.clientX / window.innerWidth * 226 + 'px';
+  dot.style.top = e.clientY / window.innerHeight * 96 + 'px';
+});
+window.addEventListener('mousedown', e => {
+  if (e.button !== 0) e.preventDefault(); // no autoscroll or back/forward
+  part(e.button)?.classList.add('tested', 'down');
+});
+window.addEventListener('mouseup', e => { e.preventDefault(); part(e.button)?.classList.remove('down'); });
+window.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('wheel', e => { $('mouseInfo').textContent = e.deltaY < 0 ? 'Wheel up' : 'Wheel down'; });
+window.addEventListener('blur', releaseMouse);
+$('resetKeys').addEventListener('click', () => {
+  buttons.querySelectorAll('span').forEach(p => p.classList.remove('tested', 'down'));
+  $('mouseInfo').textContent = 'Mouse';
+});
+window.addEventListener('resize', layout);
+applyNumpad();
+</script>
+</body>
+</html>

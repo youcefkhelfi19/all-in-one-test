@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Camera test</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: "Segoe UI", system-ui, sans-serif; }
+    video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+    #error { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: #000; }
+    #error[hidden] { display: none; }
+    #error h1 { margin: 0; font-size: 1.6rem; font-weight: 600; }
+    #error p { margin: 0; max-width: 520px; color: #bbb; }
+    #code { font-size: 1.2rem; user-select: all; }
+    #retry { padding: 8px 24px; }
+    #switch { z-index: 1; }
+    button { font: inherit; color: #fff; cursor: pointer; background: rgba(0,0,0,.55); border: 1px solid #888; border-radius: 999px; }
+    button:disabled { opacity: .4; cursor: default; }
+    button[hidden] { display: none; }
+    #shutter { position: fixed; right: 24px; top: 50%; margin-top: -36px; width: 72px; height: 72px; background: #fff; border: 4px solid #000; box-shadow: 0 0 0 3px #fff; }
+    #shutter:active { background: #bbb; }
+    #switch { position: fixed; right: 16px; top: 16px; padding: 8px 16px; }
+    #status { position: fixed; left: 16px; bottom: 16px; padding: 6px 12px; background: rgba(0,0,0,.6); border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay playsinline muted></video>
+  <button id="switch" hidden>Switch camera</button>
+  <button id="shutter" title="Take photo" aria-label="Take photo" disabled></button>
+  <div id="status">Starting camera...</div>
+  <div id="error" role="alert" hidden>
+    <h1>Camera is not working</h1>
+    <div id="code"></div>
+    <p id="help"></p>
+    <button id="retry">Try again</button>
+  </div>
+  <script>
+    const video = document.getElementById('video');
+    const status = document.getElementById('status');
+    const shutter = document.getElementById('shutter');
+    const switchButton = document.getElementById('switch');
+    let cameras = [];
+    let current = 0;
+
+    const HELP = {
+      NotFoundError: 'No camera was found. Check that it is enabled in Device Manager.',
+      NotAllowedError: 'Access is blocked. Check the camera privacy settings in Windows.',
+      NotReadableError: 'The camera did not start. Close other apps using it, then check its driver.',
+      Disconnected: 'The camera stopped responding or was disconnected.',
+      NoVideo: 'The camera opened but sent no picture.'
+    };
+    const errorScreen = document.getElementById('error');
+    let timer;
+
+    function showError(code, detail) {
+      clearTimeout(timer);
+      shutter.disabled = true;
+      document.getElementById('code').textContent = 'Error code: ' + code;
+      document.getElementById('help').textContent = (HELP[code] || 'The camera could not be opened.') + (detail ? ` (${detail})` : '');
+      errorScreen.hidden = false;
+    }
+
+    document.getElementById('retry').addEventListener('click', () => start());
+
+    async function start(deviceId) {
+      clearTimeout(timer);
+      errorScreen.hidden = true;
+      if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+      shutter.disabled = true;
+      status.textContent = 'Starting camera...';
+      try {
+        const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: deviceId ? { ...size, deviceId: { exact: deviceId } } : size
+        });
+        video.srcObject = stream;
+        timer = setTimeout(() => showError('NoVideo'), 8000);
+        const track = stream.getVideoTracks()[0];
+        track.onended = () => showError('Disconnected');
+        cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        current = cameras.findIndex(c => c.deviceId === track.getSettings().deviceId);
+        switchButton.hidden = cameras.length < 2;
+      } catch (error) {
+        showError(error.name, error.message);
+        cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        switchButton.hidden = cameras.length < 2;
+      }
+    }
+
+    video.addEventListener('playing', () => {
+      clearTimeout(timer);
+      errorScreen.hidden = true;
+      const label = video.srcObject.getVideoTracks()[0].label;
+      status.textContent = `${label} (${video.videoWidth} x ${video.videoHeight})`;
+      shutter.disabled = false;
+    });
+
+    switchButton.addEventListener('click', () => {
+      current = (current + 1) % cameras.length;
+      start(cameras[current].deviceId);
+    });
+
+    shutter.addEventListener('click', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = `camera-test-${Date.now()}.png`;
+      link.click(); // Electron asks where to save it
+    });
+
+    start();
+  </script>
+</body>
+</html>

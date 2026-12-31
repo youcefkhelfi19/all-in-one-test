@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Speaker test</title>
+  <style>
+    body { margin: 0; padding: 32px; text-align: center; background: #e9edf0; color: #17232e; font-family: "Segoe UI", system-ui, sans-serif; }
+    .row { display: flex; justify-content: center; gap: 40px; margin: 24px 0; }
+    button { font: inherit; cursor: pointer; color: inherit; background: #fff; border: 2px solid #b4c0ca; border-radius: 10px; padding: 12px 24px; }
+    .speaker { width: 220px; padding: 24px; }
+    .speaker svg { display: block; width: 120px; height: 120px; margin: 0 auto 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    .speaker.on { background: #1f8a4c; border-color: #14633a; color: #fff; }
+    #status { min-height: 1.4em; font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+  <h1>Speaker test</h1>
+  <div id="status"></div>
+  <div class="row">
+    <button class="speaker" id="left" data-play="left">
+      <svg viewBox="0 0 24 24" style="transform: scaleX(-1)"><path d="M3 9h4l5-5v16l-5-5H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Left
+    </button>
+    <button class="speaker" id="right" data-play="right">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Right
+    </button>
+  </div>
+  <button data-play="both">Both</button>
+  <button data-play="all">Play full test</button>
+  <script>
+    const audio = new AudioContext();
+    const status = document.getElementById('status');
+    const STEPS = {
+      left: { pan: -1, on: ['left'], text: 'Playing left speaker' },
+      right: { pan: 1, on: ['right'], text: 'Playing right speaker' },
+      both: { pan: 0, on: ['left', 'right'], text: 'Playing both speakers' }
+    };
+    let run = 0; // a new click cancels the sequence already playing
+    let playing = [];
+
+    // three rising notes, sent to one side or both
+    function chime(pan) {
+      const panner = new StereoPannerNode(audio, { pan });
+      panner.connect(audio.destination);
+      [523, 659, 784].forEach((frequency, i) => {
+        const start = audio.currentTime + i * 0.35;
+        const osc = new OscillatorNode(audio, { frequency });
+        const gain = new GainNode(audio, { gain: 0 });
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.5, start + 0.02);
+        gain.gain.linearRampToValueAtTime(0, start + 0.34);
+        osc.connect(gain).connect(panner);
+        osc.start(start);
+        osc.stop(start + 0.35);
+        playing.push(osc);
+      });
+    }
+
+    const light = names => ['left', 'right'].forEach(id => document.getElementById(id).classList.toggle('on', names.includes(id)));
+
+    async function play(names) {
+      const mine = ++run;
+      playing.forEach(o => o.stop());
+      playing = [];
+      await audio.resume();
+      for (const name of names) {
+        if (mine !== run) return;
+        light(STEPS[name].on);
+        status.textContent = STEPS[name].text;
+        chime(STEPS[name].pan);
+        await new Promise(done => setTimeout(done, 1500));
+      }
+      if (mine !== run) return;
+      light([]);
+      status.textContent = 'Finished. Click a speaker to hear it again.';
+    }
+
+    document.querySelectorAll('[data-play]').forEach(button => button.addEventListener('click', () => {
+      const name = button.dataset.play;
+      play(name === 'all' ? ['left', 'right', 'both'] : [name]);
+    }));
+    play(['left', 'right', 'both']);
+  </script>
+</body>
+</html>

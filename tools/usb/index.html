@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>USB ports test</title>
+  <style>
+    body { margin: 0; padding: 32px; background: #e9edf0; color: #17232e; font-family: "Segoe UI", system-ui, sans-serif; }
+    #ports { display: flex; flex-wrap: wrap; gap: 20px; }
+    .port { width: 180px; padding: 20px 12px; text-align: center; background: #fff; border: 2px solid #b4c0ca; border-radius: 10px; }
+    .port svg { width: 80px; height: 48px; fill: none; stroke: currentColor; stroke-width: 3; }
+    .port strong, .port span { display: block; }
+    .on { background: #1f8a4c; border-color: #14633a; color: #fff; }
+    .bad { background: #ffe0a8; border-color: #b86e00; }
+  </style>
+</head>
+<body>
+  <h1>USB ports</h1>
+  <p id="status">Looking for ports...</p>
+  <div id="ports"></div>
+  <script>
+    const ICONS = {
+      a: '<svg viewBox="0 0 80 48"><rect x="6" y="10" width="68" height="28" rx="2"/><path d="M14 19h52M22 29h6M36 29h8M52 29h6"/></svg>',
+      c: '<svg viewBox="0 0 80 48"><rect x="10" y="13" width="60" height="22" rx="11"/><path d="M22 24h36"/></svg>'
+    };
+    const status = document.getElementById('status');
+    const tested = new Set();
+
+    window.usb.onError(message => { status.textContent = message; });
+    window.usb.onPorts(ports => {
+      ports.forEach(p => { if (p.status === 1) tested.add(p.id); });
+      status.textContent = ports.length
+        ? `Plug a device into each port. Tested ${tested.size} of ${ports.length}.`
+        : 'Windows reported no external USB ports.';
+      document.getElementById('ports').innerHTML = ports.map((p, i) => {
+        const state = p.status === 1 ? 'on' : p.status ? 'bad' : '';
+        const text = p.status === 1 ? `Connected (${p.device})`
+          : p.status ? `Device error, code ${p.status}`
+          : tested.has(p.id) ? 'Empty, tested OK' : 'Empty';
+        return `<div class="port ${state}">${ICONS[p.typeC ? 'c' : 'a']}<strong>${p.typeC ? 'USB-C' : 'USB-A'} port ${i + 1}</strong><span>${text}</span></div>`;
+      }).join('');
+    });
+  </script>
+</body>
+</html>

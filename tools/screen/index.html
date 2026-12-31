@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Screen test</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; cursor: url(cursor.svg) 2 2, crosshair; user-select: none; }
+  </style>
+</head>
+<body>
+  <script>
+    // Black, white, red, green, blue
+    const colors = ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff'];
+    let index = 0;
+
+    window.addEventListener('click', () => {
+      index += 1;
+      if (index === colors.length) return window.close();
+      document.documentElement.style.background = colors[index];
+      document.body.style.background = colors[index];
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') window.close();
+    });
+  </script>
+</body>
+</html>

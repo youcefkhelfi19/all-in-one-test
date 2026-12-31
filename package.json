@@ -1,0 +1,49 @@
+{
+  "name": "all-in-one-test",
+  "version": "0.4.0",
+  "description": "Tools to test laptop hardware",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "local.allinonetest",
+    "productName": "All in One Test",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "tools/**",
+      "icon.png",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "artifactName": "All-in-One-Test-Setup.${ext}",
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "All-in-One-Test-Portable.${ext}"
+    },
+    "compression": "store",
+    "copyright": "Created by Youcef Khelfi",
+    "electronLanguages": [
+      "en-US"
+    ]
+  },
+  "author": "Youcef Khelfi"
+}
